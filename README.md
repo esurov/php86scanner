@@ -22,8 +22,11 @@ Results from both tools are merged into one report, one entry per file and line.
   short arrays, etc. That's why Rector's stock `php86` / `UP_TO_PHP_86` sets are
   **not** used: they mix deprecation fixes with modernization. Instead,
   [`config/rules.php`](config/rules.php) lists every allowed rule explicitly.
-* Rector's format-preserving printer only reprints the nodes it changes. The rest of
-  the file stays byte-for-byte identical.
+* The rest of every file stays byte-for-byte identical. Rector reprints whole nodes
+  in some cases (e.g. a `while (… each(…))` loop becomes `foreach`), so `fix` doesn't
+  let Rector write files. It minimizes each change against the original instead:
+  unchanged lines keep their exact bytes, blank lines stay, and new lines get the
+  file's own indentation (tabs or spaces) and line endings (LF or CRLF).
 * A rule is only applied when its rewrite behaves the same as the original code.
   Anything else (e.g. `money_format()`, reversed `implode()` arguments,
   optional-before-required parameters, `jpeg2wbmp()`) is reported as needing a
@@ -114,6 +117,17 @@ The PHPCompatibility messages describe the problems. An `-> auto-fix` line means
 `implode()` one above) still need a manual fix. After applying, `fix` re-scans and
 lists exactly what remains.
 
+### Rules that are report-only
+
+Some issues are detected by Rector, but its rewrite is unsafe, so `fix` leaves them
+for a human (`php86scan rules` shows `manual`). Examples:
+* a non-string `strpos()` needle: only a problem if the value really is an int, so
+  it's reported as REVIEW instead of adding `(string)` casts everywhere;
+* `parent::__construct()` where the parent only has a PHP 4 constructor: the fix is
+  to rename the parent's constructor (which `fix` does), never to delete the call;
+* `$a[key]` bare words: Rector would produce `$a[\KEY]`, but the fix is `$a['key']`;
+* `money_format()`: `number_format()` isn't locale-aware.
+
 ### Severities
 
 | Label | Meaning |
@@ -143,18 +157,26 @@ Exit codes: `0` clean · `1` findings at or above `--fail-on` · `2` tool error 
 
 ## How `fix` works
 
-1. Runs Rector in dry-run mode with only the fix-safe rules and prints the full diff.
+1. Runs Rector in dry-run mode with only the fix-safe rules, reduces its output to
+   the minimal line changes (see above), and prints that diff. The preview is exactly
+   what will be written.
 2. Warns if the paths have uncommitted git changes or are not in a git repository.
    **Commit first** so the fix can be reviewed with `git diff` and reverted.
 3. Asks `Apply these changes? [y/N]`. Without a TTY it requires `--yes`.
-4. Applies the changes and runs `php -l` on every changed file.
+4. Writes the changes and runs `php -l` on every changed file.
+
+   **PHP 4 constructors:** when `class Foo { function Foo() }` becomes
+   `__construct()`, every other call by name (`$this->Foo()`, `parent::Foo()`,
+   `Foo::Foo()`, e.g. in a child class that already has `__construct()`) would become
+   a fatal error. Rector only rewrites such calls inside constructors it converts
+   itself, so `fix` finds the rest with the PHP tokenizer (comments and strings are
+   ignored) and rewrites them to `\Foo::__construct(...)`. They're shown in the
+   preview too.
 5. Repeats steps 1–4 until nothing changes (at most 5 rounds). Some fixes only become
    possible after others, e.g. a class with `$str{0}` cannot be analysed until that
    syntax is fixed.
 6. Re-scans and prints everything that still needs a manual fix.
 
-Known cosmetic effect: when Rector **removes** a whole statement (e.g. a no-op
-`curl_close($ch);`), a trailing comment on that line moves to the previous line.
 
 ## CI example (GitHub Actions)
 

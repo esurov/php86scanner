@@ -95,7 +95,7 @@ return [
     ['rule' => Rector\Php73\Rector\ConstFetch\SensitiveConstantNameRector::class, 'since' => '8.0', 'severity' => 'error', 'fix' => false, 'note' => 'constant used in the wrong case or bare word used as string (e.g. $a[key]): Error since 8.0 - Rector\'s rewrite is often wrong, fix manually'],
     ['rule' => Rector\Php73\Rector\String_\SensitiveHereNowDocRector::class, 'since' => '7.3', 'severity' => 'error', 'note' => 'heredoc closing marker inside the body ends the string early'],
     ['rule' => Rector\Php73\Rector\FuncCall\RegexDashEscapeRector::class, 'since' => '7.3', 'severity' => 'error', 'note' => 'PCRE2 rejects unescaped dash in character class'],
-    ['rule' => Rector\Php73\Rector\FuncCall\StringifyStrNeedlesRector::class, 'since' => '8.0', 'silent' => true, 'severity' => 'error', 'note' => 'non-string needles are no longer interpreted as ordinals'],
+    ['rule' => Rector\Php73\Rector\FuncCall\StringifyStrNeedlesRector::class, 'since' => '8.0', 'silent' => true, 'severity' => 'changed', 'fix' => false, 'note' => 'needle of unknown type: if it is an int, PHP 8 searches for the digits instead of chr(int) - review'],
     ['rule' => Rector\Renaming\Rector\FuncCall\RenameFunctionRector::class, 'config' => [
         'image2wbmp' => 'imagewbmp', 'mbregex_encoding' => 'mb_regex_encoding', 'mbereg' => 'mb_ereg', 'mberegi' => 'mb_eregi',
         'mbereg_replace' => 'mb_ereg_replace', 'mberegi_replace' => 'mb_eregi_replace', 'mbsplit' => 'mb_split',
@@ -119,7 +119,7 @@ return [
     ['rule' => Rector\Renaming\Rector\FuncCall\RenameFunctionRector::class, 'config' => ['is_real' => 'is_float'], 'since' => '8.0', 'severity' => 'error', 'note' => 'removed function alias'],
 
     // ---------------------------------------------------------------- 8.0
-    ['rule' => Rector\DeadCode\Rector\StaticCall\RemoveParentCallWithoutParentRector::class, 'since' => '8.0', 'severity' => 'error', 'note' => 'parent:: call in a class without parent is a fatal error'],
+    ['rule' => Rector\DeadCode\Rector\StaticCall\RemoveParentCallWithoutParentRector::class, 'since' => '8.0', 'severity' => 'error', 'fix' => false, 'note' => 'parent:: method does not exist (usually the parent only has a PHP 4 constructor: fixed by renaming that one, never by deleting this call)'],
     ['rule' => Rector\Php80\Rector\ClassMethod\SetStateToStaticRector::class, 'since' => '8.0', 'severity' => 'error', 'note' => '__set_state() must be static'],
     ['rule' => Rector\Php80\Rector\ClassMethod\FinalPrivateToPrivateVisibilityRector::class, 'since' => '8.0', 'severity' => 'deprecated', 'note' => 'private methods cannot be final (compile warning)'],
     ['rule' => Rector\Php80\Rector\ClassMethod\AddParamBasedOnParentClassMethodRector::class, 'since' => '8.0', 'severity' => 'error', 'note' => 'incompatible method signature is a fatal error'],

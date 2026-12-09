@@ -136,7 +136,11 @@ final class Scanner
             throw new \RuntimeException("Rector failed (exit code $code):\n" . trim($stderr . "\n" . $stdout));
         }
         foreach ($json['errors'] ?? [] as $error) {
-            $this->out->warn(sprintf('Rector could not process %s: %s', $error['file'] ?? '?', $error['message'] ?? ''));
+            $file = (string) ($error['file'] ?? '?');
+            if ($file !== '?' && !str_starts_with($file, '/')) {
+                $file = realpath($cwd . '/' . $file) ?: $file;
+            }
+            $this->out->warn(sprintf('Rector could not process %s: %s', $file, $error['message'] ?? ''));
         }
         // Rector prints paths relative to its cwd: make them absolute.
         foreach ($json['file_diffs'] ?? [] as $i => $diff) {
@@ -185,7 +189,7 @@ final class Scanner
             foreach ($data['messages'] ?? [] as $m) {
                 $source = (string) $m['source'];
                 $message = (string) $m['message'];
-                if ($source === 'Internal.NoCodeFound') {
+                if ($source === 'Internal.NoCodeFound' || str_starts_with($source, 'Internal.LineEndings')) {
                     continue; // templates without PHP code (e.g. Blade), not a compatibility issue
                 }
                 if ($m['type'] === 'ERROR') {
@@ -242,7 +246,7 @@ final class Scanner
      *
      * @return list<int>
      */
-    private static function changedOriginalLines(string $diff): array
+    public static function changedOriginalLines(string $diff): array
     {
         $out = [];
         $orig = 0;
@@ -345,6 +349,21 @@ final class Scanner
         $data = json_decode(substr($stdout, $start), true);
 
         return is_array($data) ? $data : null;
+    }
+
+    /**
+     * fnmatch patterns of everything that is never scanned or fixed.
+     *
+     * @param list<string> $paths
+     * @return list<string>
+     */
+    public function skipPatterns(array $paths): array
+    {
+        return array_merge(
+            ['*/vendor/*', '*/node_modules/*'],
+            array_map(static fn (string $d): string => $d . '/*', $this->findVendorDirs($paths)),
+            $this->excludePatterns(),
+        );
     }
 
     /** "7" -> "7.0" so version_compare("7", "7.0") does not surprise. */

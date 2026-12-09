@@ -138,6 +138,7 @@ TXT;
     private function fix(Scanner $scanner, Report $report, Catalog $catalog, Output $out, array $paths, string $from, bool $optIn, array $opt): int
     {
         $indexes = $catalog->fixIndexes($optIn, $from);
+        $callFixer = new Php4CallFixer($scanner->skipPatterns($paths));
 
         // Some fixes only become visible after others were applied (e.g. a class
         // cannot be analysed while it still contains PHP-8-invalid syntax), so
@@ -152,8 +153,46 @@ TXT;
                 break;
             }
 
-            $report->diffs($preview);
             $changes = array_sum(array_map(static fn (array $d): int => count($d['changes'] ?? []), $diffs));
+
+            // Calls by name to PHP 4 constructors that Rector renames but whose
+            // callers it does not rewrite (see Php4CallFixer).
+            $renamed = array_values(array_unique(self::renamedPhp4Constructors($preview)));
+            $touched = [];
+            foreach ($diffs as $d) {
+                $touched[realpath($d['file']) ?: $d['file']] = array_flip(Scanner::changedOriginalLines((string) $d['diff']));
+            }
+            $extraCalls = array_values(array_filter(
+                $callFixer->find($paths, $renamed),
+                static fn (array $c): bool => !isset($touched[$c['file']][$c['line']]),
+            ));
+
+            // Turn Rector's output into the smallest textual change (keeps original
+            // whitespace, blank lines, indentation style and line endings). We write
+            // these results ourselves, so the preview is exactly what gets applied.
+            $patches = [];
+            $fallback = [];
+            foreach ($diffs as $k => $d) {
+                $file = realpath($d['file']) ?: $d['file'];
+                $patch = MinimalPatcher::patch((string) file_get_contents($file), (string) $d['diff']);
+                if ($patch === null) {
+                    $fallback[] = $file;
+                    continue;
+                }
+                $patches[$file] = $patch['content'];
+                $preview['file_diffs'][$k]['diff'] = $patch['diff'];
+            }
+            $report->diffs($preview);
+            if ($extraCalls !== []) {
+                $out->line($out->paint('Calls to the renamed PHP 4 constructors (would be fatal after the rename):', '1'));
+                foreach ($extraCalls as $c) {
+                    $out->line(sprintf('  %s:%d', $report->rel($c['file']), $c['line']));
+                    $out->line($out->paint('-   ' . $c['old'] . '(', '31'));
+                    $out->line($out->paint('+   ' . $c['new'] . '(', '32'));
+                }
+                $out->line();
+                $changes += count($extraCalls);
+            }
             $out->line(sprintf('%d change(s) in %d file(s) will be applied. No other code is touched.', $changes, count($diffs)));
 
             if ($round === 1) {
@@ -176,9 +215,25 @@ TXT;
             }
 
             $out->status('Applying fixes ...');
-            $applied = $scanner->runRector($paths, $indexes, dryRun: false);
-            $changedFiles = array_map(static fn (array $d): string => realpath($d['file']) ?: $d['file'], $applied['file_diffs'] ?? []);
-            $out->line(sprintf('Fixed %d file(s).', count($changedFiles)));
+            foreach ($patches as $file => $content) {
+                file_put_contents($file, $content);
+            }
+            $changedFiles = array_keys($patches);
+            if ($fallback !== []) {
+                // Diff did not line up with the file: let Rector write these itself.
+                $applied = $scanner->runRector($fallback, $indexes, dryRun: false);
+                foreach ($applied['file_diffs'] ?? [] as $d) {
+                    $changedFiles[] = realpath($d['file']) ?: $d['file'];
+                }
+            }
+            $out->line(sprintf('Fixed %d file(s).', count(array_unique($changedFiles))));
+
+            if ($renamed !== []) {
+                foreach ($callFixer->apply($paths, $renamed) as $c) {
+                    $changedFiles[] = $c['file'];
+                }
+                $changedFiles = array_values(array_unique($changedFiles));
+            }
 
             foreach ($this->lint($changedFiles) as $file => $error) {
                 $out->warn('Syntax check failed after fix in ' . $report->rel($file) . ': ' . $error);
@@ -212,6 +267,41 @@ TXT;
         $out->line('Everything else (and anything Rector cannot rewrite safely) is reported by PHPCompatibility.');
 
         return 0;
+    }
+
+    /**
+     * Class names whose PHP 4 constructor Rector renamed to __construct.
+     *
+     * @param array<string, mixed> $rectorJson
+     * @return list<string>
+     */
+    private static function renamedPhp4Constructors(array $rectorJson): array
+    {
+        $names = [];
+        foreach ($rectorJson['file_diffs'] ?? [] as $diff) {
+            if (!in_array('Rector\\Php70\\Rector\\ClassMethod\\Php4ConstructorRector', $diff['applied_rectors'] ?? [], true)) {
+                continue;
+            }
+            // A rename shows up as "-  function Foo(" directly followed (within the
+            // same change block) by "+  function __construct(".
+            $pending = [];
+            foreach (explode("\n", (string) $diff['diff']) as $line) {
+                if (preg_match('/^-.*\bfunction\s+&?\s*(\w+)\s*\(/', $line, $m)) {
+                    $pending[] = $m[1];
+                } elseif (str_starts_with($line, '+') && preg_match('/\bfunction\s+&?\s*__construct\s*\(/i', $line)) {
+                    foreach ($pending as $name) {
+                        if (strcasecmp($name, '__construct') !== 0) {
+                            $names[] = $name;
+                        }
+                    }
+                    $pending = [];
+                } elseif (!str_starts_with($line, '-') && !str_starts_with($line, '+')) {
+                    $pending = [];
+                }
+            }
+        }
+
+        return $names;
     }
 
     /**
