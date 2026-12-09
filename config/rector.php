@@ -9,7 +9,8 @@ declare(strict_types=1);
  * Driven by environment variables set by bin/php86scan:
  *   PHP86SCAN_RULES     path to a JSON file with the list of catalog indexes to enable
  *   PHP86SCAN_CACHE     cache directory
- *   PHP86SCAN_AUTOLOAD  optional project autoload file (for better type inference)
+ *   PHP86SCAN_PROJECT_COMPOSER  optional vendor/composer dir of the scanned project
+ *                               (class-only autoloading for better type inference)
  */
 
 use Rector\Config\RectorConfig;
@@ -46,9 +47,9 @@ return static function (RectorConfig $config): void {
     $cache = getenv('PHP86SCAN_CACHE');
     $config->cacheDirectory(is_string($cache) && $cache !== '' ? $cache : sys_get_temp_dir() . '/php86scan-rector');
 
-    $autoload = getenv('PHP86SCAN_AUTOLOAD');
-    if (is_string($autoload) && $autoload !== '' && is_file($autoload)) {
-        $config->autoloadPaths([$autoload]);
+    $composerDir = getenv('PHP86SCAN_PROJECT_COMPOSER');
+    if (is_string($composerDir) && $composerDir !== '' && is_dir($composerDir)) {
+        $config->autoloadPaths([__DIR__ . '/safe-autoload.php']);
     }
 
     $config->skip(['*/vendor/*', '*/node_modules/*']);

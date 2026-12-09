@@ -55,7 +55,7 @@ final class Scanner
 
         if ($useRector) {
             $this->out->status('Running Rector (dry-run, curated breaking-change rules only) ...');
-            $rector = $this->runRector($paths, $this->catalog->scanIndexes($optIn), dryRun: true);
+            $rector = $this->runRector($paths, $this->catalog->scanIndexes($optIn, $from), dryRun: true);
             foreach ($rector['file_diffs'] ?? [] as $diff) {
                 $file = $this->abs($diff['file']);
                 $lines = @file($file, FILE_IGNORE_NEW_LINES) ?: [];
@@ -101,9 +101,15 @@ final class Scanner
             'PHP86SCAN_CACHE' => sys_get_temp_dir() . '/php86scan-rector-' . md5(implode('|', $paths)),
         ];
         $autoload = $this->findProjectAutoload($paths);
-        if ($autoload !== null) {
-            $env['PHP86SCAN_AUTOLOAD'] = $autoload;
+        if ($autoload !== null && is_file(dirname($autoload) . '/composer/autoload_psr4.php')) {
+            // Loaded by config/safe-autoload.php (class-only, no platform check).
+            $env['PHP86SCAN_PROJECT_COMPOSER'] = dirname($autoload) . '/composer';
         }
+
+        // Run from a neutral directory: Rector would otherwise require the
+        // project's vendor/autoload.php from the cwd itself (see writeSafeAutoload).
+        $cwd = sys_get_temp_dir() . '/php86scan-cwd';
+        @mkdir($cwd, 0777, true);
 
         $cmd = array_merge(
             [PHP_BINARY, $this->toolRoot . '/vendor/bin/rector', 'process'],
@@ -113,7 +119,7 @@ final class Scanner
         );
 
         try {
-            [$code, $stdout, $stderr] = Process::run($cmd, $env);
+            [$code, $stdout, $stderr] = Process::run($cmd, $env, $cwd);
         } finally {
             @unlink($rulesFile);
         }
@@ -124,6 +130,14 @@ final class Scanner
         }
         foreach ($json['errors'] ?? [] as $error) {
             $this->out->warn(sprintf('Rector could not process %s: %s', $error['file'] ?? '?', $error['message'] ?? ''));
+        }
+        // Rector prints paths relative to its cwd: make them absolute.
+        foreach ($json['file_diffs'] ?? [] as $i => $diff) {
+            $file = (string) $diff['file'];
+            if (!str_starts_with($file, '/')) {
+                $file = realpath($cwd . '/' . $file) ?: $file;
+            }
+            $json['file_diffs'][$i]['file'] = $file;
         }
 
         return $json;
@@ -161,6 +175,9 @@ final class Scanner
             foreach ($data['messages'] ?? [] as $m) {
                 $source = (string) $m['source'];
                 $message = (string) $m['message'];
+                if ($source === 'Internal.NoCodeFound') {
+                    continue; // templates without PHP code (e.g. Blade), not a compatibility issue
+                }
                 if ($m['type'] === 'ERROR') {
                     $severity = Finding::ERROR;
                 } elseif (stripos($message, 'deprecated') !== false) {

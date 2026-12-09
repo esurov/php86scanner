@@ -78,9 +78,15 @@ php86scan fix --from=8.1 --yes src/
 php86scan rules
 ```
 
-Run it from the project root. If a `vendor/autoload.php` exists in or above the
-scanned path, it is passed to Rector for better type information. `vendor/` and
-`node_modules/` are always skipped.
+Run it from the project root and set `--from` correctly. It decides which findings
+apply: e.g. with `--from=8.0` a non-string `strpos()` needle or a PHP 4 constructor
+is not reported, because the code already has the PHP 8 behaviour.
+
+If the scanned project has a `vendor/` directory, Rector uses Composer's
+classmap/PSR-4 tables for type information. It never includes the project's
+`vendor/autoload.php`, so it works even when the dependencies were installed for a
+newer PHP than the one running the scan, and no project bootstrap code runs.
+`vendor/` and `node_modules/` are always skipped.
 
 ### Example output
 

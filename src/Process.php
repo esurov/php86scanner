@@ -11,12 +11,13 @@ final class Process
      *
      * @param list<string> $cmd
      * @param array<string, string> $env extra environment variables
+     * @param string|null $cwd working directory (default: current)
      * @return array{0:int,1:string,2:string}
      */
-    public static function run(array $cmd, array $env = []): array
+    public static function run(array $cmd, array $env = [], ?string $cwd = null): array
     {
         $fullEnv = array_merge(getenv(), ['XDEBUG_MODE' => 'off'], $env);
-        $proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $fullEnv);
+        $proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd, $fullEnv);
         if (!is_resource($proc)) {
             throw new \RuntimeException('Cannot start: ' . implode(' ', $cmd));
         }

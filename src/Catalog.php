@@ -19,11 +19,15 @@ final class Catalog
     }
 
     /** @return list<int> catalog indexes used to DETECT issues */
-    public function scanIndexes(bool $withOptIn): array
+    public function scanIndexes(bool $withOptIn, string $fromVersion): array
     {
         $out = [];
         foreach ($this->entries as $i => $entry) {
             if (!class_exists($entry['rule'])) {
+                continue;
+            }
+            // Silent behaviour change that already happened on the current version.
+            if (($entry['silent'] ?? false) && version_compare($fromVersion, $entry['since'], '>=')) {
                 continue;
             }
             if (($entry['opt_in'] ?? false) && !$withOptIn) {
@@ -39,7 +43,7 @@ final class Catalog
     public function fixIndexes(bool $withOptIn, string $fromVersion): array
     {
         return array_values(array_filter(
-            $this->scanIndexes($withOptIn),
+            $this->scanIndexes($withOptIn, $fromVersion),
             fn (int $i): bool => $this->fixBlockedReason($i, $fromVersion) === null,
         ));
     }

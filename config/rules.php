@@ -25,6 +25,9 @@ declare(strict_types=1);
  *               If the project's current version (--from) is lower, the rule
  *               is reported but not applied by `fix`.
  *   opt_in      only used when explicitly enabled (noisy / heuristic rules)
+ *   silent      the construct still runs but silently changed meaning in `since`.
+ *               If the project already runs on >= since (--from), the code
+ *               already has the new behaviour, so the rule is skipped.
  *   note        short human explanation
  */
 
@@ -57,7 +60,7 @@ foreach ([
 
 return [
     // ---------------------------------------------------------------- 7.0
-    ['rule' => Rector\Php70\Rector\ClassMethod\Php4ConstructorRector::class, 'since' => '7.0', 'severity' => 'error', 'note' => 'PHP 4 style constructors are plain methods since PHP 8.0'],
+    ['rule' => Rector\Php70\Rector\ClassMethod\Php4ConstructorRector::class, 'since' => '8.0', 'silent' => true, 'severity' => 'error', 'note' => 'PHP 4 style constructors are plain methods since PHP 8.0'],
     ['rule' => Rector\Php70\Rector\FuncCall\EregToPregMatchRector::class, 'since' => '7.0', 'severity' => 'error', 'note' => 'ereg*() functions were removed'],
     ['rule' => Rector\Php70\Rector\FuncCall\CallUserMethodRector::class, 'since' => '7.0', 'severity' => 'error', 'note' => 'call_user_method*() was removed'],
     ['rule' => Rector\Php70\Rector\List_\EmptyListRector::class, 'since' => '7.0', 'severity' => 'error', 'note' => 'empty list() is a fatal error'],
@@ -65,8 +68,8 @@ return [
     ['rule' => Rector\Php70\Rector\Switch_\ReduceMultipleDefaultSwitchRector::class, 'since' => '7.0', 'severity' => 'error', 'note' => 'multiple default: in switch is a fatal error'],
     ['rule' => Rector\Php70\Rector\FuncCall\RenameMktimeWithoutArgsToTimeRector::class, 'since' => '8.0', 'severity' => 'error', 'note' => 'mktime() without arguments throws ArgumentCountError'],
     ['rule' => Rector\Php70\Rector\FunctionLike\ExceptionHandlerTypehintRector::class, 'since' => '7.0', 'severity' => 'error', 'note' => 'exception handlers receive Throwable, an Exception type hint causes a TypeError'],
-    ['rule' => Rector\Php70\Rector\Assign\ListSplitStringRector::class, 'since' => '7.0', 'severity' => 'error', 'note' => 'list() no longer unpacks strings'],
-    ['rule' => Rector\Php70\Rector\Variable\WrapVariableVariableNameInCurlyBracesRector::class, 'since' => '7.0', 'severity' => 'error', 'note' => 'uniform variable syntax changed evaluation order'],
+    ['rule' => Rector\Php70\Rector\Assign\ListSplitStringRector::class, 'since' => '7.0', 'silent' => true, 'severity' => 'error', 'note' => 'list() no longer unpacks strings'],
+    ['rule' => Rector\Php70\Rector\Variable\WrapVariableVariableNameInCurlyBracesRector::class, 'since' => '7.0', 'silent' => true, 'severity' => 'error', 'note' => 'uniform variable syntax changed evaluation order'],
 
     // ---------------------------------------------------------------- 7.1
     ['rule' => Rector\Php71\Rector\Assign\AssignArrayToStringRector::class, 'since' => '7.1', 'severity' => 'error', 'note' => '[] on an empty string is a fatal error'],
@@ -90,7 +93,7 @@ return [
     ['rule' => Rector\Php73\Rector\ConstFetch\SensitiveConstantNameRector::class, 'since' => '8.0', 'severity' => 'error', 'note' => 'case-insensitive constants were removed'],
     ['rule' => Rector\Php73\Rector\String_\SensitiveHereNowDocRector::class, 'since' => '7.3', 'severity' => 'error', 'note' => 'heredoc closing marker inside the body ends the string early'],
     ['rule' => Rector\Php73\Rector\FuncCall\RegexDashEscapeRector::class, 'since' => '7.3', 'severity' => 'error', 'note' => 'PCRE2 rejects unescaped dash in character class'],
-    ['rule' => Rector\Php73\Rector\FuncCall\StringifyStrNeedlesRector::class, 'since' => '8.0', 'severity' => 'error', 'note' => 'non-string needles are no longer interpreted as ordinals'],
+    ['rule' => Rector\Php73\Rector\FuncCall\StringifyStrNeedlesRector::class, 'since' => '8.0', 'silent' => true, 'severity' => 'error', 'note' => 'non-string needles are no longer interpreted as ordinals'],
     ['rule' => Rector\Renaming\Rector\FuncCall\RenameFunctionRector::class, 'config' => [
         'image2wbmp' => 'imagewbmp', 'mbregex_encoding' => 'mb_regex_encoding', 'mbereg' => 'mb_ereg', 'mberegi' => 'mb_eregi',
         'mbereg_replace' => 'mb_ereg_replace', 'mberegi_replace' => 'mb_eregi_replace', 'mbsplit' => 'mb_split',
