@@ -86,7 +86,8 @@ If the scanned project has a `vendor/` directory, Rector uses Composer's
 classmap/PSR-4 tables for type information. It never includes the project's
 `vendor/autoload.php`, so it works even when the dependencies were installed for a
 newer PHP than the one running the scan, and no project bootstrap code runs.
-`vendor/` and `node_modules/` are always skipped.
+`vendor/`, `node_modules/` and a custom Composer `vendor-dir` (e.g. `packages/`)
+are always skipped, even when you scan `.`.
 
 ### Example output
 
@@ -105,7 +106,7 @@ src/Legacy.php
      36  BREAKS      Function money_format() is deprecated since PHP 7.4 and removed since PHP 8.0; ...
                     -> no auto-fix (MoneyFormatToNumberFormatRector): rewrite is not behaviour-preserving, fix manually
 
-15 location(s) in 1 file(s): 8 break, 7 deprecated, 0 to review.
+15 location(s) in 1 file(s): 8 break on 8.6, 0 already broken on 7.4 (dead code or latent bug), 7 deprecated, 0 to review.
 ```
 
 The PHPCompatibility messages describe the problems. An `-> auto-fix` line means
@@ -117,7 +118,8 @@ lists exactly what remains.
 
 | Label | Meaning |
 |-------|---------|
-| `BREAKS` | Removed or fatal on PHP 8.x: parse error, `Error`, missing function, or silently different (PHP 4 constructor) |
+| `BREAKS` | Works on your current version (`--from`) but fails on 8.6: parse error, `Error`, missing function, or silently different behaviour |
+| `BROKEN NOW` | Removed **before** your current version (e.g. `mysql_*`, `ereg()` or `$s{0}` while you run 8.2). This code already fails today, so it is dead code or a latent bug, not an upgrade problem. Worth cleaning up, but separate from the 8.6 work. |
 | `DEPRECATED` | Still works on 8.6 but emits `E_DEPRECATED`, and will break in a future version |
 | `REVIEW` | Runs, but the behaviour changed. Example: `trim()` without `$characters` also strips `\f` on 8.6, and `htmlentities()` default flags changed. Hide with `--min-severity=deprecated`. |
 
@@ -128,8 +130,9 @@ lists exactly what remains.
 | `--from=X.Y` | PHP version the code runs on **today** (default `7.4`). Sets the PHPCompatibility range `X.Y-8.6` and blocks fixes that wouldn't run on `X.Y`. |
 | `--format=text\|json` | Report format for `scan` |
 | `--output=FILE` | Write the report to a file |
-| `--min-severity=changed\|deprecated\|error` | Hide findings below this level (default: show all) |
-| `--fail-on=changed\|deprecated\|error\|never` | Exit code 1 if a finding at or above this level exists (default `deprecated`) |
+| `--exclude=A,B` | Skip directories/patterns, e.g. `--exclude=api/cache,public/db999` (generated code, bundled third-party tools). `vendor/`, `node_modules/` and the Composer `vendor-dir` are always skipped. |
+| `--min-severity=changed\|deprecated\|broken-now\|error` | Hide findings below this level (default: show all) |
+| `--fail-on=changed\|deprecated\|broken-now\|error\|never` | Exit code 1 if a finding at or above this level exists (default `deprecated`) |
 | `--include-null-args` | Also detect/fix `null` passed to non-nullable string parameters of internal functions (8.1 deprecation). Heuristic and noisy, so off by default. |
 | `--no-phpcs` / `--no-rector` | Skip one of the engines |
 | `-v`, `--verbose` | Show which sniff/rule reported each finding |

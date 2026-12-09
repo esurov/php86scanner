@@ -9,6 +9,7 @@ declare(strict_types=1);
  * Driven by environment variables set by bin/php86scan:
  *   PHP86SCAN_RULES     path to a JSON file with the list of catalog indexes to enable
  *   PHP86SCAN_CACHE     cache directory
+ *   PHP86SCAN_SKIP      JSON list of extra directories to skip (project vendor-dir)
  *   PHP86SCAN_PROJECT_COMPOSER  optional vendor/composer dir of the scanned project
  *                               (class-only autoloading for better type inference)
  */
@@ -52,5 +53,7 @@ return static function (RectorConfig $config): void {
         $config->autoloadPaths([__DIR__ . '/safe-autoload.php']);
     }
 
-    $config->skip(['*/vendor/*', '*/node_modules/*']);
+    // Composer vendor-dir of the scanned project if it is not called "vendor".
+    $extraSkip = json_decode((string) getenv('PHP86SCAN_SKIP'), true);
+    $config->skip(array_merge(['*/vendor/*', '*/node_modules/*'], is_array($extraSkip) ? $extraSkip : []));
 };

@@ -10,6 +10,9 @@ declare(strict_types=1);
  * (str_contains, match, promoted properties, readonly, arrow functions,
  * clamp(), first-class callables, #[Override], array_first(), ...).
  *
+ * RemoveExtraParametersRector is not used either: it only touches calls to
+ * user-defined functions (extra arguments there are legal in every version).
+ *
  * Also not included: rules whose rewrite is not semantically equivalent
  * (e.g. jpeg2wbmp -> imagecreatefromjpeg, gmp_random -> gmp_random_bits) or
  * that reorder signatures and call sites (OptionalParametersAfterRequired).
@@ -74,7 +77,6 @@ return [
     // ---------------------------------------------------------------- 7.1
     ['rule' => Rector\Php71\Rector\Assign\AssignArrayToStringRector::class, 'since' => '7.1', 'severity' => 'error', 'note' => '[] on an empty string is a fatal error'],
     ['rule' => Rector\Php71\Rector\BinaryOp\BinaryOpBetweenNumberAndStringRector::class, 'since' => '8.0', 'severity' => 'error', 'note' => 'arithmetic with non-numeric strings throws TypeError'],
-    ['rule' => Rector\Php71\Rector\FuncCall\RemoveExtraParametersRector::class, 'since' => '8.0', 'severity' => 'error', 'note' => 'too many arguments to internal functions throw ArgumentCountError'],
 
     // ---------------------------------------------------------------- 7.2
     ['rule' => Rector\Php72\Rector\FuncCall\CreateFunctionToAnonymousFunctionRector::class, 'since' => '8.0', 'severity' => 'error', 'note' => 'create_function() was removed'],
@@ -90,7 +92,7 @@ return [
 
     // ---------------------------------------------------------------- 7.3
     ['rule' => Rector\Php73\Rector\FuncCall\SensitiveDefineRector::class, 'since' => '8.0', 'severity' => 'error', 'note' => 'case-insensitive constants were removed'],
-    ['rule' => Rector\Php73\Rector\ConstFetch\SensitiveConstantNameRector::class, 'since' => '8.0', 'severity' => 'error', 'note' => 'case-insensitive constants were removed'],
+    ['rule' => Rector\Php73\Rector\ConstFetch\SensitiveConstantNameRector::class, 'since' => '8.0', 'severity' => 'error', 'fix' => false, 'note' => 'constant used in the wrong case or bare word used as string (e.g. $a[key]): Error since 8.0 - Rector\'s rewrite is often wrong, fix manually'],
     ['rule' => Rector\Php73\Rector\String_\SensitiveHereNowDocRector::class, 'since' => '7.3', 'severity' => 'error', 'note' => 'heredoc closing marker inside the body ends the string early'],
     ['rule' => Rector\Php73\Rector\FuncCall\RegexDashEscapeRector::class, 'since' => '7.3', 'severity' => 'error', 'note' => 'PCRE2 rejects unescaped dash in character class'],
     ['rule' => Rector\Php73\Rector\FuncCall\StringifyStrNeedlesRector::class, 'since' => '8.0', 'silent' => true, 'severity' => 'error', 'note' => 'non-string needles are no longer interpreted as ordinals'],

@@ -21,13 +21,16 @@ Options:
   --format=text|json    Output format of `scan` (default text)
   --output=FILE         Write the report to FILE instead of stdout
   --min-severity=LEVEL  Only report findings of at least LEVEL:
-                        changed (default) | deprecated | error
+                        changed (default) | deprecated | broken-now | error
                         (e.g. `deprecated` hides the many trim() REVIEW notes)
   --fail-on=LEVEL       Exit 1 if a finding of at least LEVEL exists:
-                        error | deprecated (default) | changed | never
+                        error | broken-now | deprecated (default) | changed | never
   --include-null-args   Also detect/fix null passed to non-nullable string
                         parameters of internal functions (8.1 deprecation;
                         heuristic, can be noisy)
+  --exclude=A,B         Skip these directories/patterns (e.g. api/cache,public/db999
+                        or *.tpl.php). vendor/, node_modules/ and the Composer
+                        vendor-dir are always skipped.
   --no-phpcs            Skip PHPCS/PHPCompatibility
   --no-rector           Skip Rector
   -v, --verbose         Show which tool/rule reported each finding
@@ -89,8 +92,11 @@ TXT;
             return 2;
         }
 
-        $scanner = new Scanner($this->root, $catalog, $out);
-        $report = new Report($out, (string) getcwd());
+        $exclude = isset($opt['exclude']) && is_string($opt['exclude'])
+            ? array_values(array_filter(array_map('trim', explode(',', $opt['exclude']))))
+            : [];
+        $scanner = new Scanner($this->root, $catalog, $out, $exclude);
+        $report = new Report($out, (string) getcwd(), $from);
         $optIn = isset($opt['include-null-args']);
 
         try {
@@ -118,7 +124,7 @@ TXT;
             isset($opt['output']) ? file_put_contents($opt['output'], $json) : fwrite(STDOUT, $json);
         } elseif (isset($opt['output'])) {
             $fh = fopen($opt['output'], 'w') ?: throw new \RuntimeException('Cannot write ' . $opt['output']);
-            (new Report(new Output(false, false, $fh), (string) getcwd()))->text($findings, isset($opt['verbose']));
+            (new Report(new Output(false, false, $fh), (string) getcwd(), $from))->text($findings, isset($opt['verbose']));
             fclose($fh);
             $out->status('Report written to ' . $opt['output']);
         } else {
@@ -243,7 +249,7 @@ TXT;
      */
     private function filter(array $findings, array $opt): array
     {
-        $rank = ['changed' => 1, 'deprecated' => 2, 'error' => 3];
+        $rank = Finding::RANK;
         $min = $rank[$opt['min-severity'] ?? 'changed'] ?? 1;
 
         return array_filter($findings, static fn (Finding $f): bool => $rank[$f->severity] >= $min);
@@ -252,7 +258,7 @@ TXT;
     /** @param array<string, Finding> $findings */
     private function exitCode(array $findings, string $failOn): int
     {
-        $rank = ['changed' => 1, 'deprecated' => 2, 'error' => 3, 'never' => 99];
+        $rank = Finding::RANK + ['never' => 99];
         $threshold = $rank[$failOn] ?? 2;
         foreach ($findings as $f) {
             if ($rank[$f->severity] >= $threshold) {

@@ -9,6 +9,7 @@ final class Report
     public function __construct(
         private readonly Output $out,
         private readonly string $baseDir,
+        private readonly string $from = '',
     ) {
     }
 
@@ -31,6 +32,7 @@ final class Report
             foreach ($items as $f) {
                 $sev = match ($f->severity) {
                     Finding::ERROR => $this->out->paint('BREAKS    ', '31;1'),
+                    Finding::BROKEN_NOW => $this->out->paint('BROKEN NOW', '35'),
                     Finding::DEPRECATED => $this->out->paint('DEPRECATED', '33'),
                     default => $this->out->paint('REVIEW    ', '36'),
                 };
@@ -62,7 +64,7 @@ final class Report
     /** @param array<string, Finding> $findings */
     public function summary(array $findings): void
     {
-        $count = [Finding::ERROR => 0, Finding::DEPRECATED => 0, Finding::CHANGED => 0];
+        $count = [Finding::ERROR => 0, Finding::BROKEN_NOW => 0, Finding::DEPRECATED => 0, Finding::CHANGED => 0];
         $files = [];
         $fixable = 0;
         foreach ($findings as $f) {
@@ -71,10 +73,11 @@ final class Report
             $fixable += $f->hasAutoFix() ? 1 : 0;
         }
         $this->out->line(sprintf(
-            '%d location(s) in %d file(s): %s, %s, %s.',
+            '%d location(s) in %d file(s): %s, %s, %s, %s.',
             count($findings),
             count($files),
-            $this->out->paint($count[Finding::ERROR] . ' break', '31;1'),
+            $this->out->paint($count[Finding::ERROR] . ' break on ' . Scanner::TARGET, '31;1'),
+            $this->out->paint($count[Finding::BROKEN_NOW] . ' already broken' . ($this->from !== '' ? ' on ' . $this->from : '') . ' (dead code or latent bug)', '35'),
             $this->out->paint($count[Finding::DEPRECATED] . ' deprecated', '33'),
             $this->out->paint($count[Finding::CHANGED] . ' to review', '36'),
         ));

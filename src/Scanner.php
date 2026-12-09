@@ -30,10 +30,12 @@ final class Scanner
         'ParameterValues.NewArrayReduceInitialType',
     ];
 
+    /** @param list<string> $exclude user supplied --exclude patterns */
     public function __construct(
         private readonly string $toolRoot,
         private readonly Catalog $catalog,
         private readonly Output $out,
+        private readonly array $exclude = [],
     ) {
     }
 
@@ -70,11 +72,14 @@ final class Scanner
                     }
                     [$index, $entry] = $match;
                     $key = $file . ':' . $line;
-                    $findings[$key] ??= new Finding($file, $line, $entry['severity']);
+                    $severity = $entry['severity'] === Finding::ERROR && version_compare($entry['since'], $from, '<=')
+                        ? Finding::BROKEN_NOW
+                        : $entry['severity'];
+                    $findings[$key] ??= new Finding($file, $line, $severity);
                     $findings[$key]->addFix(
                         substr(strrchr($entry['rule'], '\\') ?: $entry['rule'], 1),
                         sprintf('%s (since PHP %s)', $entry['note'], $entry['since']),
-                        $entry['severity'],
+                        $severity,
                         $this->catalog->fixBlockedReason($index, $from),
                     );
                 }
@@ -105,6 +110,8 @@ final class Scanner
             // Loaded by config/safe-autoload.php (class-only, no platform check).
             $env['PHP86SCAN_PROJECT_COMPOSER'] = dirname($autoload) . '/composer';
         }
+
+        $env['PHP86SCAN_SKIP'] = json_encode(array_merge($this->findVendorDirs($paths), $this->excludePatterns()));
 
         // Run from a neutral directory: Rector would otherwise require the
         // project's vendor/autoload.php from the cwd itself (see writeSafeAutoload).
@@ -158,7 +165,10 @@ final class Scanner
                 '-q',
                 '--no-colors',
                 '--extensions=php,inc,phtml,module,install',
-                '--ignore=*/vendor/*,*/node_modules/*',
+                '--ignore=' . implode(',', array_merge(['*/vendor/*', '*/node_modules/*'], array_map(
+                    static fn (string $d): string => $d . '/*',
+                    $this->findVendorDirs($paths),
+                ), $this->excludePatterns())),
                 '--parallel=' . self::cpuCount(),
                 '--exclude=' . implode(',', $this->excludedSniffs()),
             ],
@@ -188,6 +198,22 @@ final class Scanner
                 if (str_contains($source, '.New')) {
                     $severity = Finding::CHANGED;
                 }
+                // "Since PHP 7.0, func_get_args() reports ..." while the code already
+                // runs on a newer version: that behaviour is already in effect.
+                if ($severity !== Finding::DEPRECATED
+                    && preg_match('/^Since PHP (\d+(?:\.\d+)?)\b/', $message, $mm)
+                    && version_compare(self::normalizeVersion($mm[1]), $from, '<=')
+                ) {
+                    continue;
+                }
+                // "... removed since PHP 7.0" while the code already runs on 8.2:
+                // not an upgrade problem, the code path is already broken today.
+                if (in_array($severity, [Finding::ERROR, Finding::DEPRECATED], true)
+                    && preg_match('/removed (?:since|in) PHP (\d+(?:\.\d+)?)/i', $message, $mm)
+                    && version_compare(self::normalizeVersion($mm[1]), $from, '<=')
+                ) {
+                    $severity = Finding::BROKEN_NOW;
+                }
                 // Parse errors / internal PHPCS problems are real problems too.
                 yield [$this->abs((string) $file), (int) $m['line'], $severity, 'phpcs:' . $source, $message];
             }
@@ -205,6 +231,8 @@ final class Scanner
                 $out[] = 'PHPCompatibility.' . $code;
             }
         }
+        // "Method name __foo is discouraged": naming advice, not a compatibility problem.
+        $out[] = 'PHPCompatibility.FunctionNameRestrictions.ReservedFunctionNames';
 
         return $out;
     }
@@ -260,16 +288,46 @@ final class Scanner
     /** @param list<string> $paths */
     private function findProjectAutoload(array $paths): ?string
     {
-        foreach ($paths as $path) {
-            $dir = is_dir($path) ? $path : dirname($path);
-            for ($i = 0; $i < 6 && $dir !== dirname($dir); $i++, $dir = dirname($dir)) {
-                if (is_file($dir . '/vendor/autoload.php') && realpath($dir) !== realpath($this->toolRoot)) {
-                    return $dir . '/vendor/autoload.php';
-                }
+        foreach ($this->findVendorDirs($paths) as $vendorDir) {
+            if (is_file($vendorDir . '/autoload.php')) {
+                return $vendorDir . '/autoload.php';
             }
         }
 
         return null;
+    }
+
+    /**
+     * Composer vendor directories of the scanned project(s), honouring
+     * composer.json "config.vendor-dir" (e.g. "packages"). These are always
+     * excluded from the scan, even if the user passes the project root.
+     *
+     * @param list<string> $paths
+     * @return list<string> absolute paths
+     */
+    private function findVendorDirs(array $paths): array
+    {
+        $found = [];
+        foreach ($paths as $path) {
+            $dir = is_dir($path) ? $path : dirname($path);
+            for ($i = 0; $i < 6 && $dir !== dirname($dir); $i++, $dir = dirname($dir)) {
+                if (realpath($dir) === realpath($this->toolRoot)) {
+                    break;
+                }
+                if (!is_file($dir . '/composer.json')) {
+                    continue;
+                }
+                $composer = json_decode((string) file_get_contents($dir . '/composer.json'), true);
+                $vendor = is_array($composer) ? ($composer['config']['vendor-dir'] ?? 'vendor') : 'vendor';
+                $vendorPath = realpath(str_starts_with($vendor, '/') ? $vendor : $dir . '/' . $vendor);
+                if ($vendorPath !== false && !in_array($vendorPath, $found, true)) {
+                    $found[] = $vendorPath;
+                }
+                break; // nearest composer.json wins for this path
+            }
+        }
+
+        return $found;
     }
 
     private function abs(string $file): string
@@ -287,6 +345,27 @@ final class Scanner
         $data = json_decode(substr($stdout, $start), true);
 
         return is_array($data) ? $data : null;
+    }
+
+    /** "7" -> "7.0" so version_compare("7", "7.0") does not surprise. */
+    private static function normalizeVersion(string $v): string
+    {
+        return str_contains($v, '.') ? $v : $v . '.0';
+    }
+
+    /**
+     * --exclude values -> path patterns understood by both PHPCS and Rector.
+     * "api/cache" becomes "* /api/cache/*" (without the space); patterns that
+     * already contain "*" are used as given.
+     *
+     * @return list<string>
+     */
+    private function excludePatterns(): array
+    {
+        return array_map(
+            static fn (string $p): string => str_contains($p, '*') ? $p : '*/' . trim($p, '/') . '/*',
+            $this->exclude,
+        );
     }
 
     private static function cpuCount(): int

@@ -7,6 +7,8 @@ namespace Php86Scan;
 final class Finding
 {
     public const ERROR = 'error';           // fatal / removed / behaviour gone on 8.6
+    public const BROKEN_NOW = 'broken-now'; // removed before the CURRENT version: already
+                                            // fails today -> dead code or a latent bug
     public const DEPRECATED = 'deprecated'; // works on 8.6 but emits E_DEPRECATED
     public const CHANGED = 'changed';       // runs, but behaves differently - review
 
@@ -27,6 +29,8 @@ final class Finding
      * @var list<array{text:string, rule:string, fix:bool, reason:?string}>
      */
     public array $fixes = [];
+
+    public const RANK = [self::CHANGED => 1, self::DEPRECATED => 2, self::BROKEN_NOW => 3, self::ERROR => 4];
 
     public function __construct(
         public readonly string $file,
@@ -73,7 +77,7 @@ final class Finding
 
     public static function worst(string $a, string $b): string
     {
-        $rank = [self::CHANGED => 1, self::DEPRECATED => 2, self::ERROR => 3];
+        $rank = self::RANK;
 
         return ($rank[$a] ?? 0) >= ($rank[$b] ?? 0) ? $a : $b;
     }
