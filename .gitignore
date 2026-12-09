@@ -1,0 +1,5 @@
+/vendor/
+/.phpcs-cache
+*.tmp*
+.DS_Store
+/.idea/

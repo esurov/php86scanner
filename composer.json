@@ -1,0 +1,25 @@
+{
+    "name": "nic-at/php86scan",
+    "description": "Find (and optionally minimally fix) code that breaks or is deprecated on PHP 8.6, using PHPCompatibility/PHPCS and a curated set of Rector rules.",
+    "type": "project",
+    "license": "MIT",
+    "require": {
+        "php": ">=8.1",
+        "rector/rector": "^2.9",
+        "squizlabs/php_codesniffer": "^4.0",
+        "phpcompatibility/php-compatibility": "10.x-dev as 10.0.0",
+        "dealerdirect/phpcodesniffer-composer-installer": "^1.0"
+    },
+    "autoload": {
+        "psr-4": { "Php86Scan\\": "src/" }
+    },
+    "bin": ["bin/php86scan"],
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "dealerdirect/phpcodesniffer-composer-installer": true
+        }
+    }
+}
